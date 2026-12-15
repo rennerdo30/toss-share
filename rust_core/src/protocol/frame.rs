@@ -321,11 +321,11 @@ impl TransferStats {
 mod tests {
     use super::*;
     use crate::protocol::MessageType;
-    use rand::{rngs::StdRng, RngCore, SeedableRng};
+    use rand::Rng;
 
     fn random_key() -> [u8; KEY_SIZE] {
         let mut key = [0u8; KEY_SIZE];
-        StdRng::from_entropy().fill_bytes(&mut key);
+        rand::rng().fill_bytes(&mut key);
         key
     }
 

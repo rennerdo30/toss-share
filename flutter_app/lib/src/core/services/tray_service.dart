@@ -5,7 +5,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 // tray_manager 0.7 exposes its existing listener API through this official bridge.
 import 'package:tray_manager/legacy.dart';
-import 'package:window_manager/window_manager.dart';
+import 'package:window_manager/legacy.dart';
 import 'logging_service.dart';
 
 /// Service for managing system tray on desktop platforms

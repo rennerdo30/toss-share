@@ -4,7 +4,7 @@ use aes_gcm::{
     aead::{Aead, KeyInit},
     Aes256Gcm, Nonce,
 };
-use rand::{rngs::StdRng, RngCore, SeedableRng};
+use rand::Rng;
 
 use super::{KEY_SIZE, NONCE_SIZE, TAG_SIZE};
 use crate::error::CryptoError;
@@ -58,7 +58,7 @@ pub fn encrypt(
 
     // Generate random nonce
     let mut nonce_bytes = [0u8; NONCE_SIZE];
-    StdRng::from_entropy().fill_bytes(&mut nonce_bytes);
+    rand::rng().fill_bytes(&mut nonce_bytes);
     let nonce = Nonce::from(nonce_bytes);
 
     // Encrypt with AAD
@@ -111,7 +111,7 @@ mod tests {
 
     fn test_key() -> [u8; KEY_SIZE] {
         let mut key = [0u8; KEY_SIZE];
-        rand::rngs::StdRng::from_entropy().fill_bytes(&mut key);
+        rand::rng().fill_bytes(&mut key);
         key
     }
 

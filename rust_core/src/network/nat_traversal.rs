@@ -210,8 +210,8 @@ impl StunClient {
     /// Generate a random 96-bit transaction ID
     fn generate_transaction_id(&self) -> [u8; 12] {
         let mut id = [0u8; 12];
-        use rand::RngCore;
-        rand::thread_rng().fill_bytes(&mut id);
+        use rand::Rng;
+        rand::rng().fill_bytes(&mut id);
         id
     }
 
@@ -465,8 +465,8 @@ impl TurnClient {
     /// Generate a random 96-bit transaction ID
     fn generate_transaction_id() -> [u8; 12] {
         let mut id = [0u8; 12];
-        use rand::RngCore;
-        rand::thread_rng().fill_bytes(&mut id);
+        use rand::Rng;
+        rand::rng().fill_bytes(&mut id);
         id
     }
 
