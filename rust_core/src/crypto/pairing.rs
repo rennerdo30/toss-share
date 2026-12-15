@@ -4,7 +4,7 @@
 
 #![allow(dead_code)]
 
-use rand::{rngs::StdRng, Rng, SeedableRng};
+use rand::RngExt;
 use serde::{Deserialize, Serialize};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -198,8 +198,8 @@ impl PairingSession {
 
 /// Generate a 6-digit pairing code
 fn generate_pairing_code() -> String {
-    let mut rng = StdRng::from_entropy();
-    let code: u32 = rng.gen_range(0..1_000_000);
+    let mut rng = rand::rng();
+    let code: u32 = rng.random_range(0..1_000_000);
     format!("{:06}", code)
 }
 

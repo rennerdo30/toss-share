@@ -410,10 +410,14 @@ fn configure_server(
 
 /// Configure QUIC client (skip certificate verification for P2P)
 fn configure_client() -> Result<ClientConfig, Box<dyn std::error::Error>> {
-    let crypto = rustls::ClientConfig::builder()
-        .dangerous()
-        .with_custom_certificate_verifier(Arc::new(SkipServerVerification))
-        .with_no_client_auth();
+    #[allow(deprecated)] // toss_core intentionally uses the `ring` crypto provider
+    let crypto = rustls::ClientConfig::builder_with_provider(Arc::new(
+        rustls::crypto::ring::default_provider(),
+    ))
+    .with_safe_default_protocol_versions()?
+    .dangerous()
+    .with_custom_certificate_verifier(Arc::new(SkipServerVerification))
+    .with_no_client_auth();
 
     let mut client_config = ClientConfig::new(Arc::new(
         quinn::crypto::rustls::QuicClientConfig::try_from(crypto)?,

@@ -112,9 +112,9 @@ pub fn get_or_create_storage_encryption_key() -> Result<[u8; 32], CryptoError> {
     }
 
     // Generate new key if not found
-    use rand::RngCore;
+    use rand::Rng;
     let mut key = [0u8; 32];
-    rand::thread_rng().fill_bytes(&mut key);
+    rand::rng().fill_bytes(&mut key);
 
     // Store the new key
     storage.store(STORAGE_ENCRYPTION_KEY_NAME, &key)?;
@@ -129,14 +129,14 @@ pub fn encrypt_for_storage(plaintext: &[u8]) -> Result<Vec<u8>, CryptoError> {
         aead::{Aead, KeyInit},
         Aes256Gcm, Nonce,
     };
-    use rand::RngCore;
+    use rand::Rng;
 
     let key = get_or_create_storage_encryption_key()?;
     let cipher = Aes256Gcm::new_from_slice(&key).map_err(|_| CryptoError::InvalidKey)?;
 
     // Generate random nonce
     let mut nonce_bytes = [0u8; 12];
-    rand::thread_rng().fill_bytes(&mut nonce_bytes);
+    rand::rng().fill_bytes(&mut nonce_bytes);
     let nonce = Nonce::from(nonce_bytes);
 
     // Encrypt
