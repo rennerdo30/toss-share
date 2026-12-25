@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <title>Toss, simplified for up to 32 pixels</title>
+  <rect width="1024" height="1024" fill="#4F46E5"/>
+  <path d="M140 846C158 734 196 644 256 574" fill="none" stroke="#C9CAFF" stroke-width="104" stroke-linecap="round"/>
+  <g transform="rotate(18 630 460)" fill="#fff">
+    <path d="M462 220H470V250A72 72 0 0 0 542 322H718A72 72 0 0 0 790 250V220H798A72 72 0 0 1 870 292V692A72 72 0 0 1 798 764H462A72 72 0 0 1 390 692V292A72 72 0 0 1 462 220Z"/>
+    <rect x="538" y="124" width="184" height="132" rx="52"/>
+  </g>
+</svg>

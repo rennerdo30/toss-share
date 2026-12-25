@@ -1,0 +1,4 @@
+# Stable only, see .cargo/audit.toml.
+[toolchain]
+channel = "stable"
+components = ["rustfmt", "clippy"]

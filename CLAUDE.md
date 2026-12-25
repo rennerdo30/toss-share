@@ -1,66 +1,34 @@
-# Toss - Project Context
+# Toss
 
-## Critical Rules
-- **ALL tests must pass before declaring work complete** - run `make ci`
-- **No commits without 100% passing tests** - blocked by CI
-- **Test coverage must be as close to 100% as possible**
-- **Keep documentation up to date**: README.md, SPECIFICATION.md, this file
-- **Keep SPECIFICATION.md in sync** with implementation changes
+Clipboard sharing between a user's own devices, end-to-end encrypted.
 
-## Project Overview
-Cross-platform clipboard sharing with E2E encryption, P2P networking, and cloud relay fallback.
+## Rules
+- `make ci` must pass before a commit.
+- Every behavior change needs a test. Sync behavior is tested end to end in
+  `rust_core/tests/sync.rs`, not with mocks.
+- Keep `SPECIFICATION.md`, `README.md` and `docs/` in step with the code.
+- Commits follow [Conventional Commits](https://www.conventionalcommits.org).
 
-## Tech Stack
-- **Rust Core** (`rust_core/`): crypto, networking (QUIC/WebSocket), clipboard, storage (SQLite)
-- **Flutter App** (`flutter_app/`): UI with Riverpod, FFI via `flutter_rust_bridge`
-- **Relay Server** (`relay_server/`): Cloud fallback for NAT traversal
-
-## Key Commands
-```bash
-make ci              # Run all CI checks (fmt, lint, test) - REQUIRED before commit
-make test            # Run all tests
-make build           # Build everything
-make run-flutter     # Run Flutter app
-```
-
-## Commit Guidelines
-Use [Conventional Commits](https://www.conventionalcommits.org/): `<type>(<scope>): <description>`
-- Types: `feat`, `fix`, `docs`, `style`, `refactor`, `test`, `chore`, `ci`
-
-## Architecture
-```
-FlutterUI <-> FFI Bridge <-> Rust Core
-                              ├── crypto/     (X25519, AES-256-GCM)
-                              ├── network/    (QUIC, mDNS, TURN, WebSocket)
-                              ├── clipboard/  (arboard + platform-specific)
-                              ├── protocol/   (bincode serialization)
-                              └── storage/    (SQLite)
-```
-
-## Platform Notes
-| Platform | Notes |
-|----------|-------|
-| macOS | Requires accessibility permissions (`AXIsProcessTrusted`) |
-| Windows | Custom clipboard format handling (CF_UNICODETEXT, CF_HDROP, CF_DIB) |
-| Linux | X11 + Wayland support |
-| iOS | Limited background clipboard access |
-| Android | Keystore for secure storage, clipboard restrictions in Android 10+ |
+## Layout
+- `rust_core/`: sync engine. `engine.rs` is the entry point.
+- `relay_protocol/`: messages shared by client and relay.
+- `relay_server/`: stateless relay.
+- `flutter_app/`: UI. `rust/` is a thin bridge, with no logic of its own.
+- `docs/`: Starlight site. Diagrams use Mermaid.
 
 ## Security
-- Never log clipboard contents
-- Clear sensitive data from memory
-- Constant-time crypto comparisons
-- Validate all incoming data
-- Rate limit connections
+- Never log clipboard contents, device names or full device IDs.
+- Never add an unencrypted path, not even as a fallback.
+- Treat everything from peers and the relay as hostile: bound sizes, clean
+  names, reject what does not decode.
+- Never replace a master key that could not be read.
 
-## CI Workflows
-- `ci.yml`: fmt, clippy, test on every push/PR
-- `nightly.yml`: Full platform builds on main
-- `security.yml`: cargo audit for vulnerabilities
-- `release.yml`: Version tag releases
+## UI
+- No text in widgets. Add it to `flutter_app/lib/src/l10n/app_en.arb` and run
+  `make generate-l10n`.
+- Icons come from `branding/*.svg` through `make generate-icons`.
+- Check changes with `test/screenshots_test.dart` in light and dark.
 
-## Documentation
-
-- **Always use Mermaid** for diagrams in documentation
-- Mermaid is supported in the Starlight docs site
-- Avoid external diagram tools or image files when possible
+## Commands
+`make help` lists them. After changing `flutter_app/rust/src/api`, run
+`make generate-ffi` and commit the generated files.

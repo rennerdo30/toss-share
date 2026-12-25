@@ -1,0 +1,36 @@
+---
+title: Install
+description: Get Toss for your devices.
+---
+
+There is no stable release yet. The
+[nightly pre-release](https://github.com/rennerdo30/toss-share/releases/tag/nightly)
+is built from the latest code.
+
+| Platform | File |
+|----------|------|
+| macOS | `toss-macos.zip` |
+| Windows | `toss-windows-x64.zip` |
+| Linux | `toss-linux-x64.tar.gz` |
+| Android | `toss-android.apk` |
+| iOS | `toss-ios-unsigned.ipa`, which needs your own signing |
+
+`SHA256SUMS` lists the checksums. The builds are not signed by a known publisher,
+so macOS and Windows warn before the first start.
+
+## System requirements
+
+- **Linux** needs a Secret Service such as GNOME Keyring or KWallet. On GNOME, the
+  tray icon needs the AppIndicator extension.
+- **macOS** asks for access to the local network and the keychain. Allow both.
+- **Windows** may ask whether Toss may use private networks. Allow it.
+
+## Build it yourself
+
+You need Rust 1.89 or later and Flutter 3.50 or later.
+
+```bash
+git clone https://github.com/rennerdo30/toss-share.git
+cd toss-share
+make run
+```

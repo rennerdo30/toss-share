@@ -1,16 +1,22 @@
 package dev.renner.toss
 
+import android.content.Context
+import android.net.wifi.WifiManager
 import io.flutter.embedding.android.FlutterActivity
-import io.flutter.embedding.engine.FlutterEngine
 
 class MainActivity : FlutterActivity() {
-    private lateinit var keystoreBridge: KeystoreBridge
+    private var multicastLock: WifiManager.MulticastLock? = null
 
-    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
-        super.configureFlutterEngine(flutterEngine)
+    /** Android drops multicast packets, which device discovery needs, unless asked not to. */
+    override fun onStart() {
+        super.onStart()
+        val wifi = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+        multicastLock = wifi.createMulticastLock("toss-discovery").apply { acquire() }
+    }
 
-        // Set up Android Keystore bridge for secure storage
-        keystoreBridge = KeystoreBridge(this)
-        keystoreBridge.setupMethodChannel(flutterEngine)
+    override fun onStop() {
+        multicastLock?.release()
+        multicastLock = null
+        super.onStop()
     }
 }

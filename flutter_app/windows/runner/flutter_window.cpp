@@ -34,7 +34,7 @@ bool FlutterWindow::OnCreate() {
 
   // Register method channel for auto-start
   auto messenger = flutter_controller_->engine()->messenger();
-  const std::string channel_name = "com.toss/auto_start";
+  const std::string channel_name = "toss.app/auto_start";
   auto channel = std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
       messenger, channel_name, &flutter::StandardMethodCodec::GetInstance());
   

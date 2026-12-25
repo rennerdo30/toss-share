@@ -1,9 +1,24 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none">
-  <!-- Toss: Clipboard with sharing arrows -->
-  <rect x="6" y="4" width="14" height="20" rx="2" stroke="#22d3ee" stroke-width="2" fill="none"/>
-  <rect x="9" y="2" width="8" height="4" rx="1" fill="#22d3ee"/>
-  <path d="M10 12h6M10 16h4" stroke="#22d3ee" stroke-width="2" stroke-linecap="round"/>
-  <circle cx="24" cy="8" r="4" stroke="#f97316" stroke-width="2" fill="none"/>
-  <circle cx="24" cy="20" r="4" stroke="#f97316" stroke-width="2" fill="none"/>
-  <path d="M20 10l-2 2m2 6l-2-2" stroke="#f97316" stroke-width="2" stroke-linecap="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <title>Toss: a clipboard in flight</title>
+  <defs>
+    <linearGradient id="background" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#6F6CF7"/>
+      <stop offset="1" stop-color="#3A31C2"/>
+    </linearGradient>
+    <!-- Cuts the clip and the lines out of the sheet -->
+    <mask id="cutout" maskUnits="userSpaceOnUse" x="300" y="0" width="724" height="1024">
+      <rect x="300" y="0" width="724" height="1024" fill="#fff"/>
+      <rect x="496" y="126" width="244" height="180" rx="80" fill="#000"/>
+      <path d="M514 440h208M514 554h128" stroke="#000" stroke-width="50" stroke-linecap="round"/>
+    </mask>
+  </defs>
+  <rect width="1024" height="1024" rx="230.4" fill="url(#background)"/>
+  <g fill="none" stroke="#C9CAFF" stroke-width="64" stroke-linecap="round">
+    <path d="M172 806C204 676 256 582 336 514"/>
+    <path d="M330 868C354 796 390 738 442 692"/>
+  </g>
+  <g transform="rotate(18 618 440)" fill="#fff">
+    <rect x="418" y="196" width="400" height="500" rx="72" mask="url(#cutout)"/>
+    <rect x="530" y="158" width="176" height="114" rx="48"/>
+  </g>
 </svg>

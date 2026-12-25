@@ -1,0 +1,24 @@
+---
+title: Troubleshooting
+description: Fix common problems.
+---
+
+## Devices stay offline
+
+- Check that Toss runs on both devices.
+- Allow Toss in the firewall, and on macOS under **System Settings → Privacy &
+  Security → Local Network**.
+- VPNs often block the local network. Use a [relay](../relay/).
+
+## Toss cannot start
+
+Toss keeps its key in the password store of your system. Unlock the Keychain,
+Credential Manager or keyring, then try again.
+
+If the key was deleted, the data saved with it cannot be recovered. Quit Toss,
+delete `toss-v2.db` in its data folder and pair your devices again.
+
+## Logs
+
+Choose **Settings → Open log folder**. Logs never contain clipboard contents. For
+more detail, start Toss with the environment variable `TOSS_LOG=debug`.

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <title>Toss, one color, for the menu bar</title>
+  <path d="M92 890C110 766 152 660 222 576" fill="none" stroke="#000" stroke-width="96" stroke-linecap="round"/>
+  <g transform="rotate(18 640 480)">
+    <path d="M452 206H464V244A76 76 0 0 0 540 320H740A76 76 0 0 0 816 244V206H828A80 80 0 0 1 908 286V734A80 80 0 0 1 828 814H452A80 80 0 0 1 372 734V286A80 80 0 0 1 452 206Z"/>
+    <rect x="536" y="96" width="208" height="152" rx="60"/>
+  </g>
+</svg>

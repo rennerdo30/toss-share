@@ -1,56 +1,41 @@
-//! Toss Relay Server
-//!
-//! A relay server for Toss that enables clipboard sync between devices
-//! when direct P2P connections are not possible.
-
-use std::net::SocketAddr;
-use std::sync::Arc;
-use std::time::Instant;
-
+use anyhow::{Context, Result};
 use tokio::net::TcpListener;
-use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
-
-use toss_relay::{create_app, AppState, Config, Database, RelayState};
+use toss_relay::config::Config;
+use tracing_subscriber::EnvFilter;
 
 #[tokio::main]
-async fn main() -> anyhow::Result<()> {
-    // Initialize logging
-    tracing_subscriber::registry()
-        .with(
-            tracing_subscriber::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| "toss_relay=debug,tower_http=debug".into()),
-        )
-        .with(tracing_subscriber::fmt::layer())
-        .init();
+async fn main() -> Result<()> {
+    let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
+    tracing_subscriber::fmt().with_env_filter(filter).init();
 
-    // Load configuration
-    dotenvy::dotenv().ok();
     let config = Config::from_env()?;
-
-    tracing::info!("Starting Toss Relay Server");
-    tracing::info!("Listening on {}:{}", config.host, config.port);
-
-    // Initialize database
-    let database = Database::new(&config.database_url).await?;
-    database.migrate().await?;
-
-    // Create application state
-    let state = AppState {
-        config: Arc::new(config.clone()),
-        db: Arc::new(database),
-        relay: Arc::new(RelayState::new()),
-        started_at: Instant::now(),
-    };
-
-    // Build router
-    let app = create_app(state);
-
-    // Start server
-    let addr: SocketAddr = format!("{}:{}", config.host, config.port).parse()?;
-    let listener = TcpListener::bind(addr).await?;
-
-    tracing::info!("Server ready");
-    axum::serve(listener, app).await?;
-
+    let listener = TcpListener::bind(config.listen)
+        .await
+        .with_context(|| format!("cannot listen on {}", config.listen))?;
+    tracing::info!(address = %listener.local_addr()?, "relay listening");
+    toss_relay::serve(listener, config, shutdown_signal()).await?;
+    tracing::info!("relay stopped");
     Ok(())
+}
+
+async fn shutdown_signal() {
+    let interrupt = async {
+        let _ = tokio::signal::ctrl_c().await;
+    };
+    #[cfg(unix)]
+    let terminate = async {
+        use tokio::signal::unix::{SignalKind, signal};
+        match signal(SignalKind::terminate()) {
+            Ok(mut stream) => {
+                stream.recv().await;
+            }
+            Err(_) => std::future::pending().await,
+        }
+    };
+    #[cfg(not(unix))]
+    let terminate = std::future::pending::<()>();
+    tokio::select! {
+        () = interrupt => {}
+        () = terminate => {}
+    }
 }
