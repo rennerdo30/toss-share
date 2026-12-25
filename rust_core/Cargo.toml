@@ -1,94 +1,52 @@
 [package]
 name = "toss_core"
+description = "Sync engine for Toss: pairing, encrypted transport, clipboard and storage"
 version.workspace = true
 edition.workspace = true
-authors = ["Toss Contributors"]
-description = "Core library for Toss - encrypted clipboard sharing"
+rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 
-[lib]
-crate-type = ["cdylib", "staticlib", "lib"]
-
 [dependencies]
-# Async runtime
-tokio.workspace = true
-
-# Crypto
-x25519-dalek.workspace = true
-aes-gcm.workspace = true
-hkdf.workspace = true
-sha2.workspace = true
-sha1.workspace = true
-hmac.workspace = true
+toss_relay_protocol.workspace = true
+chacha20poly1305.workspace = true
 ed25519-dalek.workspace = true
-rand.workspace = true
-rand_core.workspace = true
-
-# Network interface enumeration
-if-addrs.workspace = true
-
-# Networking
-quinn.workspace = true
-rustls.workspace = true
-rcgen.workspace = true
-mdns-sd.workspace = true
-tokio-tungstenite.workspace = true
-reqwest.workspace = true
-
-# Serialization
-serde.workspace = true
-bincode.workspace = true
-serde_json.workspace = true
-base64.workspace = true
-
-# Compression
-zstd.workspace = true
-
-# Async utilities
-futures.workspace = true
 futures-util.workspace = true
-
-# FFI
-flutter_rust_bridge.workspace = true
-
-# Storage
-rusqlite.workspace = true
-
-# Utilities
-thiserror.workspace = true
-tracing.workspace = true
-tracing-subscriber.workspace = true
-tracing-appender.workspace = true
-parking_lot.workspace = true
-once_cell.workspace = true
-uuid.workspace = true
-chrono.workspace = true
+getrandom.workspace = true
 hex.workspace = true
-image.workspace = true
+hkdf.workspace = true
+mdns-sd.workspace = true
+postcard.workspace = true
+rusqlite.workspace = true
+rustls.workspace = true
+serde.workspace = true
+sha2.workspace = true
+snow.workspace = true
+spake2.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tokio-tungstenite.workspace = true
+tracing.workspace = true
+url.workspace = true
+x25519-dalek.workspace = true
+zeroize.workspace = true
 
-# Clipboard (desktop only - Android/iOS use Flutter's clipboard)
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 arboard.workspace = true
+image.workspace = true
+keyring.workspace = true
 
-# Platform-specific secure storage
-[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies]
-security-framework.workspace = true
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSPasteboard"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSString"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
-windows.workspace = true
-windows-sys.workspace = true
-
-[target.'cfg(target_os = "linux")'.dependencies]
-secret-service.workspace = true
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_DataExchange"] }
 
 [dev-dependencies]
-tokio-test.workspace = true
-tempfile.workspace = true
+tempfile = "3"
+toss_relay = { path = "../relay_server" }
+tracing-subscriber.workspace = true
 
-[features]
-default = []
-
-[lints.rust]
-# Suppress frb_expand warnings from flutter_rust_bridge
-unexpected_cfgs = { level = "warn", check-cfg = ['cfg(frb_expand)'] }
+[lints]
+workspace = true

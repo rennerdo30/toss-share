@@ -1,26 +1,33 @@
-//! Toss Core Library
+//! Toss sync engine.
 //!
-//! This library provides the core functionality for Toss, including:
-//! - End-to-end encryption using X25519 and AES-256-GCM
-//! - Device identity and pairing
-//! - Clipboard operations
-//! - P2P networking with mDNS discovery
-//! - Relay server client
+//! [`Engine`] is the entry point. It owns the device identity, keeps encrypted
+//! sessions to paired devices over the local network and the relay, and moves
+//! clipboard items between them. See `SPECIFICATION.md` for the protocol.
 
-pub mod api;
-pub mod clipboard;
-pub mod crypto;
-pub mod error;
-pub mod network;
-pub mod pairing;
-pub mod panic_handler;
-pub mod protocol;
-pub mod storage;
+mod clipboard;
+mod content;
+mod engine;
+mod error;
+mod identity;
+mod keystore;
+mod lan;
+mod link;
+mod noise;
+mod pairing;
+mod relay;
+mod session;
+mod settings;
+mod store;
+mod time;
 
-pub use error::{CryptoError, NetworkError, ProtocolError, TossError};
-
-/// Library version
-pub const VERSION: &str = env!("CARGO_PKG_VERSION");
-
-/// Protocol version for wire format compatibility
-pub const PROTOCOL_VERSION: u16 = 1;
+pub use clipboard::{Clipboard, MemoryClipboard, NoClipboard, Reading, system_clipboard};
+pub use content::{Content, ContentKind, FileItem, Preview};
+pub use engine::{Config, Engine, Event, PairingFailure, PairingOffer, PeerView, Route, Snapshot};
+pub use error::{Error, Result};
+pub use identity::{Identity, MasterKey};
+pub use keystore::{KeyStore, MemoryKeyStore, load_or_create_master_key, os_key_store};
+pub use pairing::PairingError;
+pub use relay::RelayStatus;
+pub use settings::Settings;
+pub use store::HistoryEntry;
+pub use toss_relay_protocol::DeviceId;

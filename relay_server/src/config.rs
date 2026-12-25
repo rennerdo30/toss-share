@@ -1,92 +1,101 @@
-//! Server configuration
+//! Configuration from environment variables.
 
-use std::env;
+use std::net::SocketAddr;
+use std::str::FromStr;
 
-/// Server configuration
+use anyhow::{Context, Result};
+
+const DEFAULT_LISTEN: &str = "0.0.0.0:8080";
+const DEFAULT_MAX_CONNECTIONS: usize = 10_000;
+const DEFAULT_MAX_CONNECTIONS_PER_IP: usize = 32;
+const DEFAULT_BYTES_PER_SECOND: u32 = 8 * 1024 * 1024;
+
 #[derive(Debug, Clone)]
 pub struct Config {
-    /// Server host
-    pub host: String,
-    /// Server port
-    pub port: u16,
-    /// Database URL
-    pub database_url: String,
-    /// JWT secret for authentication
-    pub jwt_secret: String,
-    /// JWT token expiration in seconds
-    pub jwt_expiration: u64,
-    /// Rate limit for relay messages (per minute)
-    pub rate_limit_messages: u32,
-    /// Rate limit for registration (per hour)
-    pub rate_limit_register: u32,
-    /// Admin username for dashboard
-    pub admin_username: Option<String>,
-    /// Admin password hash (bcrypt) for dashboard
-    pub admin_password_hash: Option<String>,
-    /// Session secret for admin cookies
-    pub session_secret: String,
-}
-
-impl Config {
-    /// Load configuration from environment variables
-    pub fn from_env() -> anyhow::Result<Self> {
-        Ok(Self {
-            host: env::var("HOST").unwrap_or_else(|_| "0.0.0.0".to_string()),
-            port: env::var("PORT")
-                .ok()
-                .and_then(|p| p.parse().ok())
-                .unwrap_or(8080),
-            database_url: env::var("DATABASE_URL")
-                .unwrap_or_else(|_| "sqlite:./data/toss.db?mode=rwc".to_string()),
-            jwt_secret: env::var("JWT_SECRET").unwrap_or_else(|_| {
-                tracing::warn!("JWT_SECRET not set, using random secret");
-                generate_random_secret()
-            }),
-            jwt_expiration: env::var("JWT_EXPIRATION")
-                .ok()
-                .and_then(|e| e.parse().ok())
-                .unwrap_or(86400), // 24 hours
-            rate_limit_messages: env::var("RATE_LIMIT_MESSAGES")
-                .ok()
-                .and_then(|r| r.parse().ok())
-                .unwrap_or(100),
-            rate_limit_register: env::var("RATE_LIMIT_REGISTER")
-                .ok()
-                .and_then(|r| r.parse().ok())
-                .unwrap_or(10),
-            admin_username: env::var("ADMIN_USERNAME").ok(),
-            admin_password_hash: env::var("ADMIN_PASSWORD_HASH").ok(),
-            session_secret: env::var("SESSION_SECRET").unwrap_or_else(|_| generate_random_secret()),
-        })
-    }
-
-    /// Check if admin dashboard is enabled (has credentials configured)
-    pub fn admin_enabled(&self) -> bool {
-        self.admin_username.is_some() && self.admin_password_hash.is_some()
-    }
-}
-
-fn generate_random_secret() -> String {
-    use rand::RngExt;
-    let mut rng = rand::rng();
-    (0..32)
-        .map(|_| rng.random_range(b'a'..=b'z') as char)
-        .collect()
+    pub listen: SocketAddr,
+    pub max_connections: usize,
+    pub max_connections_per_ip: usize,
+    /// Sustained upload rate allowed per connection.
+    pub bytes_per_second: u32,
+    /// Take the client address from `X-Forwarded-For`. Only enable this behind
+    /// a reverse proxy that sets the header itself.
+    pub trust_proxy: bool,
 }
 
 impl Default for Config {
     fn default() -> Self {
         Self {
-            host: "0.0.0.0".to_string(),
-            port: 8080,
-            database_url: "sqlite:./data/toss.db?mode=rwc".to_string(),
-            jwt_secret: generate_random_secret(),
-            jwt_expiration: 86400,
-            rate_limit_messages: 100,
-            rate_limit_register: 10,
-            admin_username: None,
-            admin_password_hash: None,
-            session_secret: generate_random_secret(),
+            listen: DEFAULT_LISTEN.parse().expect("valid default address"),
+            max_connections: DEFAULT_MAX_CONNECTIONS,
+            max_connections_per_ip: DEFAULT_MAX_CONNECTIONS_PER_IP,
+            bytes_per_second: DEFAULT_BYTES_PER_SECOND,
+            trust_proxy: false,
         }
+    }
+}
+
+impl Config {
+    pub fn from_env() -> Result<Self> {
+        Self::from_lookup(|name| std::env::var(name).ok())
+    }
+
+    fn from_lookup(get: impl Fn(&str) -> Option<String>) -> Result<Self> {
+        fn parse<T: FromStr>(name: &str, value: Option<String>, default: T) -> Result<T>
+        where
+            T::Err: std::error::Error + Send + Sync + 'static,
+        {
+            match value {
+                Some(text) => text
+                    .trim()
+                    .parse()
+                    .with_context(|| format!("invalid value for {name}")),
+                None => Ok(default),
+            }
+        }
+        macro_rules! setting {
+            ($name:literal, $default:expr) => {
+                parse($name, get($name), $default)?
+            };
+        }
+
+        let defaults = Self::default();
+        Ok(Self {
+            listen: setting!("TOSS_LISTEN", defaults.listen),
+            max_connections: setting!("TOSS_MAX_CONNECTIONS", defaults.max_connections),
+            max_connections_per_ip: setting!(
+                "TOSS_MAX_CONNECTIONS_PER_IP",
+                defaults.max_connections_per_ip
+            ),
+            bytes_per_second: setting!("TOSS_BYTES_PER_SECOND", defaults.bytes_per_second).max(1),
+            trust_proxy: setting!("TOSS_TRUST_PROXY", defaults.trust_proxy),
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn defaults_and_overrides() {
+        let config = Config::from_lookup(|_| None).unwrap();
+        assert_eq!(config.listen.port(), 8080);
+        assert!(!config.trust_proxy);
+
+        let config = Config::from_lookup(|name| match name {
+            "TOSS_LISTEN" => Some("127.0.0.1:9000".into()),
+            "TOSS_TRUST_PROXY" => Some("true".into()),
+            _ => None,
+        })
+        .unwrap();
+        assert_eq!(config.listen.port(), 9000);
+        assert!(config.trust_proxy);
+    }
+
+    #[test]
+    fn invalid_values_name_the_variable() {
+        let error =
+            Config::from_lookup(|name| (name == "TOSS_LISTEN").then(|| "nope".into())).unwrap_err();
+        assert!(error.to_string().contains("TOSS_LISTEN"));
     }
 }

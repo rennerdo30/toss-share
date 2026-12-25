@@ -1,115 +1,81 @@
-//! Toss Relay Server Library
+//! Toss relay: forwards end-to-end encrypted traffic between paired devices.
 //!
-//! This module exposes the relay server components for testing and embedding.
+//! The relay keeps everything in memory and stores nothing. It learns which
+//! device IDs talk to each other and how much, but never any content.
+
+pub mod config;
+mod connection;
+mod hub;
+mod limits;
 
 use std::net::SocketAddr;
 use std::sync::Arc;
-use std::time::Instant;
 
 use axum::Router;
+use axum::extract::ws::WebSocketUpgrade;
+use axum::extract::{ConnectInfo, State};
+use axum::http::{HeaderMap, StatusCode};
+use axum::response::{IntoResponse, Response};
+use axum::routing::get;
 use tokio::net::TcpListener;
-use tower_http::cors::CorsLayer;
-use tower_http::trace::TraceLayer;
+use tokio::sync::watch;
+use toss_relay_protocol::{HEALTH_PATH, MAX_MESSAGE, WS_PATH};
 
-pub mod api;
-pub mod auth;
-pub mod config;
-pub mod db;
-pub mod error;
-pub mod relay;
+use crate::config::Config;
+use crate::hub::Hub;
+use crate::limits::IpLimiter;
 
-pub use config::Config;
-pub use db::Database;
-pub use relay::RelayState;
-
-/// Application state shared across handlers
-#[derive(Clone)]
-pub struct AppState {
-    pub config: Arc<Config>,
-    pub db: Arc<Database>,
-    pub relay: Arc<RelayState>,
-    pub started_at: Instant,
+pub(crate) struct Relay {
+    pub config: Config,
+    pub hub: Hub,
+    pub ips: IpLimiter,
+    /// Closes every connection once its sender is dropped.
+    pub closing: watch::Receiver<()>,
 }
 
-/// Create the application router with the given state
-pub fn create_app(state: AppState) -> Router {
+fn router(config: Config, closing: watch::Receiver<()>) -> Router {
+    let relay = Arc::new(Relay {
+        ips: IpLimiter::new(config.max_connections_per_ip),
+        hub: Hub::new(config.max_connections),
+        closing,
+        config,
+    });
     Router::new()
-        .merge(api::routes::create_router())
-        .layer(CorsLayer::permissive())
-        .layer(TraceLayer::new_for_http())
-        .with_state(state)
+        .route(HEALTH_PATH, get(|| async { "ok" }))
+        .route(WS_PATH, get(upgrade))
+        .with_state(relay)
 }
 
-/// Test server handle for integration tests
-pub struct TestServer {
-    pub addr: SocketAddr,
-    pub base_url: String,
-    shutdown_tx: tokio::sync::oneshot::Sender<()>,
-    handle: tokio::task::JoinHandle<()>,
-}
-
-impl TestServer {
-    /// Start a test server on a random available port
-    pub async fn start() -> anyhow::Result<Self> {
-        Self::start_with_config(Config::default()).await
+/// Serves until `shutdown` resolves.
+pub async fn serve(
+    listener: TcpListener,
+    config: Config,
+    shutdown: impl Future<Output = ()> + Send + 'static,
+) -> std::io::Result<()> {
+    // Dropped when this function ends, which ends all WebSockets.
+    let (_open, closing) = watch::channel(());
+    let app = router(config, closing).into_make_service_with_connect_info::<SocketAddr>();
+    tokio::select! {
+        result = axum::serve(listener, app) => result,
+        // WebSockets never finish on their own, so stop without draining.
+        () = shutdown => Ok(()),
     }
+}
 
-    /// Start a test server with custom configuration
-    pub async fn start_with_config(mut config: Config) -> anyhow::Result<Self> {
-        // Use port 0 to get a random available port
-        config.port = 0;
-        // Use in-memory SQLite for tests
-        config.database_url = "sqlite::memory:".to_string();
-
-        // Initialize database
-        let database = Database::new(&config.database_url).await?;
-        database.migrate().await?;
-
-        // Create application state
-        let state = AppState {
-            config: Arc::new(config),
-            db: Arc::new(database),
-            relay: Arc::new(RelayState::new()),
-            started_at: Instant::now(),
-        };
-
-        // Create the app
-        let app = create_app(state);
-
-        // Bind to a random port
-        let listener = TcpListener::bind("127.0.0.1:0").await?;
-        let addr = listener.local_addr()?;
-        let base_url = format!("http://{}", addr);
-
-        // Create shutdown channel
-        let (shutdown_tx, shutdown_rx) = tokio::sync::oneshot::channel();
-
-        // Spawn the server
-        let handle = tokio::spawn(async move {
-            axum::serve(listener, app)
-                .with_graceful_shutdown(async {
-                    let _ = shutdown_rx.await;
-                })
-                .await
-                .ok();
-        });
-
-        Ok(Self {
-            addr,
-            base_url,
-            shutdown_tx,
-            handle,
+async fn upgrade(
+    State(relay): State<Arc<Relay>>,
+    ConnectInfo(remote): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    ws: WebSocketUpgrade,
+) -> Response {
+    let ip = limits::client_ip(&headers, remote.ip(), relay.config.trust_proxy);
+    let Some(permit) = relay.ips.acquire(ip) else {
+        return StatusCode::TOO_MANY_REQUESTS.into_response();
+    };
+    ws.max_message_size(MAX_MESSAGE)
+        .max_frame_size(MAX_MESSAGE)
+        .on_upgrade(move |socket| async move {
+            connection::run(socket, &relay).await;
+            drop(permit);
         })
-    }
-
-    /// Get the server's base URL
-    pub fn url(&self, path: &str) -> String {
-        format!("{}{}", self.base_url, path)
-    }
-
-    /// Shutdown the test server
-    pub async fn shutdown(self) {
-        let _ = self.shutdown_tx.send(());
-        let _ = self.handle.await;
-    }
 }
