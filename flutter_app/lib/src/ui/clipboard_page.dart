@@ -62,7 +62,6 @@ class _ClipboardPageState extends State<ClipboardPage> {
     final model = ModelScope.of(context);
     if (model.peers.isEmpty && model.history.isEmpty) {
       return Message(
-        icon: Icons.sync_alt,
         title: l10n.welcomeTitle,
         body: l10n.welcomeBody,
         action: FilledButton.icon(

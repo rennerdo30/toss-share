@@ -46,9 +46,12 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  # Needed by scripts/generate-l10n.sh
   generate: true
   assets:
+    - assets/logo.png
     - assets/tray_icon.png
+    - assets/tray_icon_color.png
     - assets/tray_icon.ico
     - assets/fonts/OFL.txt
   fonts:

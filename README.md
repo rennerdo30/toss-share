@@ -1,3 +1,5 @@
+<img src="docs/public/logo.svg" alt="" width="96">
+
 # Toss
 
 > Copy on one device, paste on another.

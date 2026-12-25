@@ -24,7 +24,9 @@ Clipboard sharing between a user's own devices, end-to-end encrypted.
 - Never replace a master key that could not be read.
 
 ## UI
-- No text in widgets. Add it to `flutter_app/lib/src/l10n/app_en.arb`.
+- No text in widgets. Add it to `flutter_app/lib/src/l10n/app_en.arb` and run
+  `make generate-l10n`.
+- Icons come from `branding/*.svg` through `make generate-icons`.
 - Check changes with `test/screenshots_test.dart` in light and dark.
 
 ## Commands

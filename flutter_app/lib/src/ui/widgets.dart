@@ -126,17 +126,34 @@ class PageFrame extends StatelessWidget {
   );
 }
 
+/// The app icon. Decorative, because the name is always next to it.
+class Logo extends StatelessWidget {
+  const Logo({required this.size, super.key});
+
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => Image.asset(
+    'assets/logo.png',
+    width: size,
+    height: size,
+    filterQuality: FilterQuality.medium,
+    excludeFromSemantics: true,
+  );
+}
+
 /// Centered icon, text and an optional button, for empty and error states.
 class Message extends StatelessWidget {
   const Message({
-    required this.icon,
     required this.title,
+    this.icon,
     this.body,
     this.action,
     super.key,
   });
 
-  final IconData icon;
+  /// The logo is shown without one.
+  final IconData? icon;
   final String title;
   final String? body;
   final Widget? action;
@@ -152,12 +169,15 @@ class Message extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              CircleAvatar(
-                radius: 32,
-                backgroundColor: theme.colorScheme.primaryContainer,
-                foregroundColor: theme.colorScheme.onPrimaryContainer,
-                child: Icon(icon, size: 30),
-              ),
+              if (icon case final icon?)
+                CircleAvatar(
+                  radius: 32,
+                  backgroundColor: theme.colorScheme.primaryContainer,
+                  foregroundColor: theme.colorScheme.onPrimaryContainer,
+                  child: Icon(icon, size: 30),
+                )
+              else
+                const Logo(size: 88),
               const SizedBox(height: Gap.m),
               Text(
                 title,

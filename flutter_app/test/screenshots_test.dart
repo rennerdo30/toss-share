@@ -101,6 +101,12 @@ void main() {
         child: TossApp(model: model),
       ),
     );
+    await tester.runAsync(
+      () => precacheImage(
+        const AssetImage('assets/logo.png'),
+        tester.element(find.byType(TossApp)),
+      ),
+    );
     await tester.pumpAndSettle();
     await navigate?.call();
     await tester.pump(const Duration(seconds: 1));

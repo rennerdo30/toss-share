@@ -198,9 +198,15 @@ class _Sidebar extends StatelessWidget {
           children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(Gap.s, Gap.s, 0, Gap.l),
-              child: Text(
-                context.l10n.appName,
-                style: theme.textTheme.headlineSmall,
+              child: Row(
+                children: [
+                  const Logo(size: 30),
+                  const SizedBox(width: Gap.s),
+                  Text(
+                    context.l10n.appName,
+                    style: theme.textTheme.headlineSmall,
+                  ),
+                ],
               ),
             ),
             for (final (index, (icon, active, label)) in destinations.indexed)

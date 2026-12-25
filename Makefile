@@ -4,7 +4,7 @@ FRB_CODEGEN ?= flutter_rust_bridge_codegen
 
 .DEFAULT_GOAL := help
 .PHONY: help setup ci fmt fmt-check lint test test-rust test-flutter test-app audit \
-        generate-ffi run run-relay build-macos build-windows build-linux \
+        generate-ffi generate-l10n generate-icons prepare run run-relay build-macos build-windows build-linux \
         build-android build-ios docker clean
 
 help: ## List all targets
@@ -14,6 +14,10 @@ setup: ## Check the toolchain and fetch dependencies
 	@./scripts/setup.sh
 
 ci: fmt-check lint test ## Everything CI checks. Run before each commit
+
+# Lets macOS builds work on ExFAT drives. Does nothing elsewhere.
+prepare:
+	@./scripts/prepare-build-dir.sh
 
 fmt: ## Format all code
 	cargo fmt --all
@@ -32,10 +36,10 @@ test: test-rust test-flutter ## All tests
 test-rust: ## Core, relay and end-to-end sync tests
 	cargo test --workspace
 
-test-flutter: ## Widget tests
-	cd flutter_app && flutter test
+test-flutter: prepare ## Widget tests
+	cd flutter_app && flutter test test/*_test.dart
 
-test-app: ## Pair the real app on this machine with a second device
+test-app: prepare ## Pair the real app on this machine with a second device
 	./scripts/test-app.sh
 
 audit: ## Check dependencies for known vulnerabilities (needs cargo-audit)
@@ -46,16 +50,23 @@ audit: ## Check dependencies for known vulnerabilities (needs cargo-audit)
 generate-ffi: ## Regenerate the bridge after changing flutter_app/rust/src/api
 	cd flutter_app && $(FRB_CODEGEN) generate
 
-run: ## Run the app on this machine
+generate-l10n: ## Regenerate the texts after changing app_en.arb
+	./scripts/generate-l10n.sh
+
+generate-icons: ## Regenerate all icons after changing branding/*.svg
+	npm --prefix docs ci
+	node branding/generate-icons.mjs
+
+run: prepare ## Run the app on this machine
 	cd flutter_app && flutter run
 
 run-relay: ## Run a relay on port 8080
 	cargo run --package toss_relay
 
-build-macos build-windows build-linux build-ios: build-%: ## Release build for one platform
+build-macos build-windows build-linux build-ios: build-%: prepare ## Release build for one platform
 	cd flutter_app && flutter build $* --release
 
-build-android: ## Release APK
+build-android: prepare ## Release APK
 	cd flutter_app && flutter build apk --release
 
 docker: ## Build the relay image

@@ -11,6 +11,7 @@ import 'model.dart';
 
 const _trayIcon = 'assets/tray_icon.png';
 const _windowsTrayIcon = 'assets/tray_icon.ico';
+const _linuxTrayIcon = 'assets/tray_icon_color.png';
 const _windowSize = Size(900, 640);
 const _minimumWindowSize = Size(380, 520);
 
@@ -73,7 +74,11 @@ class DesktopShell {
 
     icon
       ..icon = ImageAsset.fromAsset(
-        Platform.isWindows ? _windowsTrayIcon : _trayIcon,
+        Platform.isWindows
+            ? _windowsTrayIcon
+            : Platform.isLinux
+            ? _linuxTrayIcon
+            : _trayIcon,
       )
       ..isIconTemplate = Platform.isMacOS
       ..setTooltip(_l10n.appName)
