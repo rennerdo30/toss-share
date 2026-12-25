@@ -1,0 +1,26 @@
+---
+title: Architecture
+description: How Toss works inside.
+---
+
+```mermaid
+graph TD
+  UI[Flutter UI] <--> Engine
+  Engine --> Clipboard[Clipboard thread]
+  Engine --> Store[Encrypted SQLite]
+  Engine --> Session[Sessions: Noise IK]
+  Session --> LAN[Local network: TCP and mDNS]
+  Session --> Relay[Relay: WebSocket]
+```
+
+The engine in `rust_core` does all the work. The UI only shows its state and
+passes on what the user does.
+
+Both transports offer the same thing, an ordered stream of frames. Pairing and
+sessions are written against that, so encryption is identical on every route and
+the relay needs no trust.
+
+The full protocol is in
+[SPECIFICATION.md](https://github.com/rennerdo30/toss-share/blob/main/SPECIFICATION.md).
+To work on Toss, read
+[CONTRIBUTING.md](https://github.com/rennerdo30/toss-share/blob/main/CONTRIBUTING.md).

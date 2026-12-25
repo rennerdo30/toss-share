@@ -1,0 +1,38 @@
+---
+title: Run a relay
+description: Connect devices on different networks.
+---
+
+The relay forwards encrypted data between paired devices. It stores nothing and
+cannot read what it forwards. It does see device IDs, IP addresses, times and
+sizes.
+
+## With Docker
+
+You need a server, a domain that points to it, and open ports 80 and 443.
+
+```bash
+git clone https://github.com/rennerdo30/toss-share.git
+cd toss-share/relay_server
+TOSS_DOMAIN=relay.example.com docker compose up -d
+```
+
+Caddy obtains the TLS certificate. Enter `wss://relay.example.com` under
+**Settings → Relay** on one device. Devices without a relay take it over when you
+pair them.
+
+## Behind your own proxy
+
+Run `toss-relay` and forward WebSocket connections for `/v2/ws` to it. Set
+`TOSS_TRUST_PROXY=true`, and make sure the proxy sets `X-Forwarded-For`.
+
+| Variable | Default | Meaning |
+|----------|---------|---------|
+| `TOSS_LISTEN` | `0.0.0.0:8080` | Address and port |
+| `TOSS_TRUST_PROXY` | `false` | Take client addresses from `X-Forwarded-For` |
+| `TOSS_MAX_CONNECTIONS` | `10000` | Connections in total |
+| `TOSS_MAX_CONNECTIONS_PER_IP` | `32` | Connections per address |
+| `TOSS_BYTES_PER_SECOND` | `8388608` | Upload rate per connection |
+| `RUST_LOG` | `info` | Log level |
+
+Unencrypted `ws://` addresses work only on the local network.
