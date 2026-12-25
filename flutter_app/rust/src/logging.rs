@@ -17,8 +17,7 @@ const KEPT_FILES: usize = 5;
 static GUARD: OnceLock<WorkerGuard> = OnceLock::new();
 
 pub fn init(directory: &Path) {
-    let filter =
-        EnvFilter::try_from_env(FILTER_VARIABLE).unwrap_or_else(|_| DEFAULT_FILTER.into());
+    let filter = EnvFilter::try_from_env(FILTER_VARIABLE).unwrap_or_else(|_| DEFAULT_FILTER.into());
     let file = Builder::new()
         .rotation(Rotation::DAILY)
         .filename_prefix("toss")

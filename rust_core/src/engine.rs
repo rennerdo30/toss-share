@@ -338,6 +338,14 @@ impl Engine {
         self.0.remove_peer(id, true)
     }
 
+    /// Replaces all connections right away. Systems silently cut connections of
+    /// suspended apps, which would otherwise take a while to notice.
+    pub fn reconnect(&self) {
+        lock(&self.0.sessions).clear();
+        self.0.restart_relay();
+        self.0.emit(Event::StateChanged);
+    }
+
     pub fn start_pairing(&self) -> Result<PairingOffer> {
         self.0.start_pairing()
     }
@@ -352,9 +360,9 @@ impl Engine {
     /// The future does not borrow the engine, because joining takes a while.
     pub fn join_pairing(
         &self,
-        input: impl Into<String>,
-    ) -> impl Future<Output = Result<String>> + Send + 'static {
-        let (inner, input) = (self.0.clone(), input.into());
+        input: String,
+    ) -> impl Future<Output = Result<String>> + Send + use<> {
+        let inner = self.0.clone();
         async move { inner.join_pairing(&input).await }
     }
 }

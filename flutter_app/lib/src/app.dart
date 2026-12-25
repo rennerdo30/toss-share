@@ -1,317 +1,288 @@
-import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
-import 'dart:io';
+import 'dart:async';
 
-import 'core/router/app_router.dart';
-import 'core/services/tray_service.dart';
-import 'core/services/clipboard_monitor_service.dart';
-import 'core/services/toss_service.dart';
-import 'core/services/ios_background_service.dart';
-import 'core/services/logging_service.dart';
-import 'core/services/storage_service.dart';
-import 'core/services/websocket_service.dart';
-import 'core/providers/settings_provider.dart';
-import 'core/providers/clipboard_provider.dart';
-import 'core/providers/devices_provider.dart';
-import 'core/providers/websocket_provider.dart';
-import 'shared/theme/app_theme.dart';
+import 'package:desktop_drop/desktop_drop.dart';
+import 'package:material_ui/material_ui.dart';
 
-class TossApp extends ConsumerStatefulWidget {
-  const TossApp({super.key});
+import 'backend.dart';
+import 'desktop.dart';
+import 'format.dart';
+import 'l10n/app_localizations.dart';
+import 'model.dart';
+import 'platform.dart';
+import 'theme.dart';
+import 'ui/clipboard_page.dart';
+import 'ui/devices_page.dart';
+import 'ui/settings_page.dart';
+import 'ui/widgets.dart';
+
+/// Narrower windows use the phone layout.
+const double _wideLayout = 680;
+const double _sidebarWidth = 216;
+
+class TossApp extends StatelessWidget {
+  const TossApp({required this.model, this.desktop = false, super.key});
+
+  final AppModel model;
+
+  /// Manage the window and show a tray icon.
+  final bool desktop;
 
   @override
-  ConsumerState<TossApp> createState() => _TossAppState();
+  Widget build(BuildContext context) => ModelScope(
+    model: model,
+    child: MaterialApp(
+      onGenerateTitle: (context) => context.l10n.appName,
+      debugShowCheckedModeBanner: false,
+      theme: buildTheme(Brightness.light),
+      darkTheme: buildTheme(Brightness.dark),
+      localizationsDelegates: const [
+        AppLocalizations.delegate,
+        ...GlobalMaterialLocalizations.delegates,
+      ],
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: _Home(desktop: desktop),
+    ),
+  );
 }
 
-class _TossAppState extends ConsumerState<TossApp> with WidgetsBindingObserver {
-  @override
-  void initState() {
-    super.initState();
-    // Register for app lifecycle events
-    WidgetsBinding.instance.addObserver(this);
+class _Home extends StatefulWidget {
+  const _Home({required this.desktop});
 
-    // Set up tray service callback after first frame
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) {
-        TrayService().setSyncToggleCallback(() {
-          final settings = ref.read(settingsProvider);
-          ref
-              .read(settingsProvider.notifier)
-              .updateAutoSync(!settings.autoSync);
-        });
-      }
-
-      // Initialize iOS background service
-      if (Platform.isIOS) {
-        _initializeIosBackgroundService();
-      }
-
-      // Load clipboard history on app start
-      ref.read(clipboardHistoryProvider.notifier).loadHistory();
-
-      // Load devices on app start and start status polling
-      ref.read(devicesProvider.notifier).refresh().then((_) {
-        // Start device status polling after devices are loaded
-        final settings = ref.read(settingsProvider);
-        ref.read(devicesProvider.notifier).startStatusPolling(
-              relayUrl: settings.relayUrl,
-            );
-      });
-
-      // Start network after initialization
-      TossService.startNetwork().catchError((e) {
-        debugPrint('Warning: Failed to start network: $e');
-      });
-
-      // Start WebSocket connection for real-time sync (if relay is configured)
-      ref.read(webSocketProvider.notifier).connect().catchError((e) {
-        debugPrint('Warning: Failed to start WebSocket: $e');
-      });
-    });
-  }
-
-  /// Initialize iOS-specific background service
-  Future<void> _initializeIosBackgroundService() async {
-    final iosService = IosBackgroundService();
-    await iosService.initialize();
-
-    // Set up sync callback
-    iosService.setOnSyncRequested(() async {
-      // Refresh clipboard history from network
-      await ref.read(clipboardHistoryProvider.notifier).loadHistory();
-      // Refresh devices
-      await ref.read(devicesProvider.notifier).refresh();
-    });
-  }
+  final bool desktop;
 
   @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    super.didChangeAppLifecycleState(state);
+  State<_Home> createState() => _HomeState();
+}
 
-    // Handle WebSocket reconnection on app lifecycle changes
-    switch (state) {
-      case AppLifecycleState.resumed:
-        // App came to foreground - try to reconnect WebSocket if disconnected
-        final wsState = ref.read(webSocketProvider);
-        if (!wsState.isConnected) {
-          ref.read(webSocketProvider.notifier).connect();
-        }
-        break;
-      case AppLifecycleState.paused:
-        // App going to background - WebSocket will auto-reconnect if needed
-        break;
-      default:
-        break;
+class _HomeState extends State<_Home> {
+  int _page = 0;
+  bool _dropping = false;
+  DesktopShell? _shell;
+  StreamSubscription<AppEvent>? _notices;
+  AppLifecycleListener? _lifecycle;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final model = ModelScope.read(context);
+    _notices ??= model.notices.listen(_notify);
+    // Phones cut the connections of apps in the background.
+    if (!isDesktop) {
+      _lifecycle ??= AppLifecycleListener(
+        onRestart: () {
+          if (model.snapshot != null) unawaited(model.backend.reconnect());
+        },
+      );
     }
-
-    if (Platform.isIOS) {
-      final iosService = IosBackgroundService();
-      switch (state) {
-        case AppLifecycleState.resumed:
-          // App came to foreground - sync clipboard
-          iosService.syncOnForeground();
-          break;
-        case AppLifecycleState.paused:
-          // App going to background - update widget
-          iosService.updateWidget();
-          break;
-        default:
-          break;
-      }
+    if (widget.desktop && _shell == null) {
+      final shell = _shell = DesktopShell(model, context.l10n);
+      // Resizing the native window reports new metrics right away, which is
+      // not allowed while widgets are being built.
+      Timer.run(() {
+        if (mounted) shell.start();
+      });
     }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final router = ref.watch(appRouterProvider);
-    final themeMode = ref.watch(themeModeProvider);
-    final settings = ref.watch(settingsProvider);
-
-    // Start or stop clipboard monitoring based on auto-sync setting
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (settings.autoSync) {
-        ClipboardMonitorService().startMonitoring(ref);
-      } else {
-        ClipboardMonitorService().stopMonitoring();
-      }
-    });
-
-    return MaterialApp.router(
-      title: 'Toss',
-      debugShowCheckedModeBanner: false,
-      theme: AppTheme.light,
-      darkTheme: AppTheme.dark,
-      themeMode: themeMode,
-      routerConfig: router,
-      builder: (context, child) {
-        // Wrap with keyboard shortcuts on desktop
-        if (Platform.isWindows || Platform.isMacOS || Platform.isLinux) {
-          return _KeyboardShortcutsWrapper(
-            router: router,
-            child: child ?? const SizedBox.shrink(),
-          );
-        }
-        return child ?? const SizedBox.shrink();
-      },
-    );
   }
 
   @override
   void dispose() {
-    // Remove lifecycle observer
-    WidgetsBinding.instance.removeObserver(this);
-
-    ClipboardMonitorService().stopMonitoring();
-
-    // Disconnect WebSocket
-    WebSocketService.instance.disconnect();
-
-    // Note: Device status polling timer is automatically cleaned up
-    // by the devicesProvider's onDispose callback
-
-    // Clean up iOS background service
-    if (Platform.isIOS) {
-      IosBackgroundService().dispose();
-    }
-
-    // Stop network on app disposal
-    TossService.stopNetwork().catchError((e) {
-      debugPrint('Warning: Failed to stop network: $e');
-    });
+    unawaited(_notices?.cancel());
+    _lifecycle?.dispose();
+    _shell?.dispose();
     super.dispose();
   }
-}
 
-/// Theme mode provider.
-///
-/// The selected mode is restored from local storage on startup and persisted
-/// again whenever it changes, so the choice survives a restart.
-final themeModeProvider =
-    StateNotifierProvider<ThemeModeNotifier, ThemeMode>((ref) {
-  return ThemeModeNotifier();
-});
-
-/// Holds the active [ThemeMode] and keeps it in sync with local storage.
-class ThemeModeNotifier extends StateNotifier<ThemeMode> {
-  ThemeModeNotifier() : super(_readStoredMode());
-
-  static ThemeMode _readStoredMode() {
-    final stored = StorageService.getSetting<String>(SettingsKeys.themeMode);
-    switch (stored) {
-      case 'light':
-        return ThemeMode.light;
-      case 'dark':
-        return ThemeMode.dark;
-      case 'system':
-        return ThemeMode.system;
-      default:
-        if (stored != null) {
-          LoggingService.warn('Unknown stored theme mode: $stored');
-        }
-        return ThemeMode.system;
-    }
+  void _notify(AppEvent event) {
+    final text = describeEvent(context.l10n, event);
+    if (text != null) showNotice(context, text);
   }
-
-  /// Selects [mode] and stores it for the next app start.
-  Future<void> setThemeMode(ThemeMode mode) async {
-    state = mode;
-    try {
-      await StorageService.setSetting(SettingsKeys.themeMode, mode.name);
-    } catch (e) {
-      LoggingService.warn('Failed to persist theme mode: $e');
-    }
-  }
-}
-
-/// Keyboard shortcuts wrapper for desktop platforms
-class _KeyboardShortcutsWrapper extends StatelessWidget {
-  final GoRouter router;
-  final Widget child;
-
-  const _KeyboardShortcutsWrapper({
-    required this.router,
-    required this.child,
-  });
 
   @override
   Widget build(BuildContext context) {
-    return CallbackShortcuts(
-      bindings: _buildShortcuts(context),
-      child: Focus(
-        autofocus: true,
-        child: child,
+    final model = ModelScope.of(context);
+    if (model.startError case final error?) {
+      return _StartFailed(error: error, onRetry: model.start);
+    }
+    if (model.snapshot == null) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
+
+    final l10n = context.l10n;
+    final destinations = [
+      (Icons.content_paste_outlined, Icons.content_paste, l10n.navClipboard),
+      (Icons.devices_outlined, Icons.devices, l10n.navDevices),
+      (Icons.settings_outlined, Icons.settings, l10n.navSettings),
+    ];
+    final body = IndexedStack(
+      index: _page,
+      children: const [ClipboardPage(), DevicesPage(), SettingsPage()],
+    );
+    void select(int page) => setState(() => _page = page);
+
+    final layout = LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth < _wideLayout) {
+          return Scaffold(
+            body: SafeArea(child: body),
+            bottomNavigationBar: NavigationBar(
+              selectedIndex: _page,
+              onDestinationSelected: select,
+              destinations: [
+                for (final (icon, selected, label) in destinations)
+                  NavigationDestination(
+                    icon: Icon(icon),
+                    selectedIcon: Icon(selected),
+                    label: label,
+                  ),
+              ],
+            ),
+          );
+        }
+        return Scaffold(
+          body: Row(
+            children: [
+              _Sidebar(
+                destinations: destinations,
+                selected: _page,
+                onSelect: select,
+              ),
+              const VerticalDivider(),
+              Expanded(child: body),
+            ],
+          ),
+        );
+      },
+    );
+    if (!isDesktop) return layout;
+    return DropTarget(
+      onDragEntered: (_) => setState(() => _dropping = true),
+      onDragExited: (_) => setState(() => _dropping = false),
+      onDragDone: (details) {
+        setState(() => _dropping = false);
+        final paths = [for (final file in details.files) file.path];
+        if (paths.isEmpty) return;
+        unawaited(
+          attempt(
+            context,
+            () => model.backend.sendFiles(paths),
+            success: l10n.noticeSent,
+          ),
+        );
+      },
+      child: Stack(children: [layout, if (_dropping) const _DropOverlay()]),
+    );
+  }
+}
+
+class _Sidebar extends StatelessWidget {
+  const _Sidebar({
+    required this.destinations,
+    required this.selected,
+    required this.onSelect,
+  });
+
+  final List<(IconData, IconData, String)> destinations;
+  final int selected;
+  final ValueChanged<int> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return SizedBox(
+      width: _sidebarWidth,
+      child: Padding(
+        padding: const EdgeInsets.all(Gap.m),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(Gap.s, Gap.s, 0, Gap.l),
+              child: Text(
+                context.l10n.appName,
+                style: theme.textTheme.headlineSmall,
+              ),
+            ),
+            for (final (index, (icon, active, label)) in destinations.indexed)
+              Padding(
+                padding: const EdgeInsets.only(bottom: Gap.xs),
+                child: Material(
+                  color: index == selected
+                      ? scheme.primaryContainer
+                      : Colors.transparent,
+                  borderRadius: BorderRadius.circular(controlRadius),
+                  child: ListTile(
+                    dense: true,
+                    selected: index == selected,
+                    selectedColor: scheme.onPrimaryContainer,
+                    horizontalTitleGap: Gap.s,
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: Gap.s,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(controlRadius),
+                    ),
+                    leading: Icon(index == selected ? active : icon, size: 20),
+                    title: Text(label, style: theme.textTheme.titleSmall),
+                    onTap: () => onSelect(index),
+                  ),
+                ),
+              ),
+            const Spacer(),
+            const SyncStatus(),
+          ],
+        ),
       ),
     );
   }
+}
 
-  Map<ShortcutActivator, VoidCallback> _buildShortcuts(BuildContext context) {
-    final isMacOS = Platform.isMacOS;
+class _DropOverlay extends StatelessWidget {
+  const _DropOverlay();
 
-    return {
-      // Cmd/Ctrl+S: Sync clipboard now
-      SingleActivator(LogicalKeyboardKey.keyS,
-          meta: isMacOS, control: !isMacOS): () {
-        _syncClipboard(context);
-      },
-
-      // Cmd/Ctrl+H: Open clipboard history
-      SingleActivator(LogicalKeyboardKey.keyH,
-          meta: isMacOS, control: !isMacOS): () {
-        _navigateTo('/history');
-      },
-
-      // Cmd/Ctrl+,: Open settings (standard macOS shortcut)
-      SingleActivator(LogicalKeyboardKey.comma,
-          meta: isMacOS, control: !isMacOS): () {
-        _navigateTo('/settings');
-      },
-
-      // Cmd/Ctrl+P: Pair new device
-      SingleActivator(LogicalKeyboardKey.keyP,
-          meta: isMacOS, control: !isMacOS): () {
-        _navigateTo('/pairing');
-      },
-
-      // Escape: Go back / close dialog
-      const SingleActivator(LogicalKeyboardKey.escape): () {
-        _goBack(context);
-      },
-    };
-  }
-
-  void _syncClipboard(BuildContext context) async {
-    try {
-      await TossService.sendClipboard();
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Clipboard synced'),
-            duration: Duration(seconds: 1),
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Positioned.fill(
+      child: IgnorePointer(
+        child: Container(
+          margin: const EdgeInsets.all(Gap.m),
+          decoration: BoxDecoration(
+            color: scheme.primaryContainer.withValues(alpha: 0.95),
+            borderRadius: BorderRadius.circular(cardRadius),
+            border: Border.all(color: scheme.primary, width: 2),
           ),
-        );
-      }
-    } catch (e) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Sync failed: $e')),
-        );
-      }
-    }
+          child: Material(
+            type: MaterialType.transparency,
+            child: Message(
+              icon: Icons.file_upload_outlined,
+              title: context.l10n.dropFiles,
+            ),
+          ),
+        ),
+      ),
+    );
   }
+}
 
-  void _navigateTo(String path) {
-    final currentPath = router.routerDelegate.currentConfiguration.uri.path;
-    if (currentPath != path) {
-      router.push(path);
-    }
-  }
+class _StartFailed extends StatelessWidget {
+  const _StartFailed({required this.error, required this.onRetry});
 
-  void _goBack(BuildContext context) {
-    // Check if we can pop (not on root route)
-    if (router.canPop()) {
-      router.pop();
-    }
-  }
+  final ApiError error;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: SafeArea(
+      child: Message(
+        icon: Icons.error_outline,
+        title: context.l10n.startFailed,
+        body: describeError(context.l10n, error),
+        action: FilledButton(
+          onPressed: onRetry,
+          child: Text(context.l10n.retry),
+        ),
+      ),
+    ),
+  );
 }

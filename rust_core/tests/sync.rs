@@ -245,6 +245,18 @@ async fn relay_outage_is_survived() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn connections_can_be_replaced_on_demand() {
+    let relay = Relay::start("127.0.0.1:0").await;
+    let (a, b) = paired_over_relay(&relay).await;
+    a.engine.reconnect();
+    assert_eq!(a.route_to(b.engine.device_id()), None);
+    a.clipboard.copy(text("copied meanwhile"));
+    b.has(&text("copied meanwhile")).await;
+    b.clipboard.copy(text("and back"));
+    a.has(&text("and back")).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn scanning_a_code_also_shares_the_relay() {
     let relay = Relay::start("127.0.0.1:0").await;
     let (a, b) = (Device::new("Alpha").await, Device::new("Beta").await);

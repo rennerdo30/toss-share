@@ -52,20 +52,6 @@
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_toss._tcp</string>
-		<string>_toss._udp</string>
-	</array>
-	<key>UIBackgroundModes</key>
-	<array>
-		<string>processing</string>
-		<string>fetch</string>
-	</array>
-	<key>BGTaskSchedulerPermittedIdentifiers</key>
-	<array>
-		<string>com.toss.clipboard.refresh</string>
-	</array>
-	<key>NSUserActivityTypes</key>
-	<array>
-		<string>com.toss.clipboard.sync</string>
 	</array>
 </dict>
 </plist>

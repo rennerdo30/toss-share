@@ -82,7 +82,7 @@ pub struct StartOptions {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Route {
+pub enum PeerRoute {
     Lan,
     Relay,
 }
@@ -122,7 +122,7 @@ pub struct Peer {
     pub name: String,
     pub platform: String,
     /// How the device is connected right now, if at all.
-    pub route: Option<Route>,
+    pub route: Option<PeerRoute>,
     pub sync_enabled: bool,
     pub last_seen_ms: Option<i64>,
 }
@@ -296,8 +296,8 @@ impl From<core::Snapshot> for Snapshot {
                     name: p.name,
                     platform: p.platform,
                     route: p.route.map(|route| match route {
-                        core::Route::Lan => Route::Lan,
-                        core::Route::Relay => Route::Relay,
+                        core::Route::Lan => PeerRoute::Lan,
+                        core::Route::Relay => PeerRoute::Relay,
                     }),
                     sync_enabled: p.sync_enabled,
                     last_seen_ms: p.last_seen_ms,
@@ -363,6 +363,14 @@ pub fn start(options: StartOptions) -> Result<()> {
 pub fn stop() {
     let _context = RUNTIME.enter();
     slot().take();
+}
+
+/// Replaces all connections, after the system had suspended the app.
+pub fn reconnect() -> Result<()> {
+    with_engine(|engine| {
+        engine.reconnect();
+        Ok(())
+    })
 }
 
 /// Events from now on. Call after [`start`].

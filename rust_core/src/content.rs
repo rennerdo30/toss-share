@@ -1,7 +1,9 @@
 //! Clipboard items as they travel between devices.
 
 use std::fmt;
-use std::path::{Component, Path, PathBuf};
+use std::path::PathBuf;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+use std::path::{Component, Path};
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -182,6 +184,7 @@ fn safe_file_name(name: &str) -> String {
 }
 
 /// Writes files into `dir` without ever overwriting an existing one.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub(crate) fn save_files(files: &[FileItem], dir: &Path) -> Result<Vec<PathBuf>> {
     std::fs::create_dir_all(dir)?;
     files
@@ -190,6 +193,7 @@ pub(crate) fn save_files(files: &[FileItem], dir: &Path) -> Result<Vec<PathBuf>>
         .collect()
 }
 
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 fn save_file(file: &FileItem, dir: &Path) -> std::io::Result<PathBuf> {
     use std::io::{ErrorKind, Write};
     const MAX_COPIES: u32 = 10_000;
