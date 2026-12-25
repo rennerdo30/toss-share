@@ -76,6 +76,11 @@ class FakeBackend implements Backend {
   void emit(EventKind kind, {String? device, String? itemId}) =>
       _events.add(AppEvent(kind: kind, device: device, itemId: itemId));
 
+  final logged = <String>[];
+
+  @override
+  void logError(String message) => logged.add(message);
+
   void _call(String name) {
     calls.add(name);
     if (failure case final error?) throw error;

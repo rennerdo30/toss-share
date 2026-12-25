@@ -400,7 +400,11 @@ class _LaunchAtLoginTileState extends State<_LaunchAtLoginTile> {
     title: context.l10n.launchAtLogin,
     value: _enabled,
     onChanged: (enabled) async {
-      await LaunchAtLogin.set(enabled: enabled);
+      final backend = ModelScope.read(context).backend;
+      await attempt(
+        context,
+        () => LaunchAtLogin.set(backend, enabled: enabled),
+      );
       // Show what the system accepted, not what was asked for.
       await _load();
     },

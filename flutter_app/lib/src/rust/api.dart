@@ -10,6 +10,11 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 // These functions are ignored because they are not marked as `pub`: `master_key`, `parse_id`, `slot`, `with_engine`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
 
+/// Writes an error of the app itself to the log. Must not contain anything the
+/// user copied.
+void logError({required String message}) =>
+    RustLib.instance.api.crateApiLogError(message: message);
+
 /// Creates a key for [`StartOptions::master_key`].
 Future<Uint8List> generateMasterKey() =>
     RustLib.instance.api.crateApiGenerateMasterKey();

@@ -31,7 +31,60 @@ Future<void> _openPairing(WidgetTester tester, {required String tab}) async {
   await _transition(tester);
 }
 
+const _autoStart = MethodChannel('toss.app/auto_start');
+
+/// Stands in for the native side, which answers changes with [reply].
+List<MethodCall> _fakeAutoStart(WidgetTester tester, Object? Function() reply) {
+  final calls = <MethodCall>[];
+  var enabled = false;
+  final messenger = tester.binding.defaultBinaryMessenger;
+  messenger.setMockMethodCallHandler(_autoStart, (call) async {
+    if (call.method == 'isAutoStartEnabled') return enabled;
+    calls.add(call);
+    final result = reply();
+    if (result == true) enabled = call.method == 'enableAutoStart';
+    return result;
+  });
+  addTearDown(() => messenger.setMockMethodCallHandler(_autoStart, null));
+  return calls;
+}
+
+Finder get _settingsList => find
+    .descendant(of: find.byType(ListView), matching: find.byType(Scrollable))
+    .first;
+
+Finder get _loginSwitch => find.widgetWithText(SwitchListTile, 'Open at login');
+
+Future<void> _tapLoginSwitch(WidgetTester tester) async {
+  await tester.tap(find.text('Settings'));
+  await tester.pumpAndSettle();
+  await tester.scrollUntilVisible(_loginSwitch, 200, scrollable: _settingsList);
+  await tester.tap(_loginSwitch);
+  await tester.pumpAndSettle();
+}
+
 void main() {
+  testWidgets('opening at login is passed on to the system', (tester) async {
+    final calls = _fakeAutoStart(tester, () => true);
+    await _pump(tester, FakeBackend());
+    await _tapLoginSwitch(tester);
+    expect(calls.single.method, 'enableAutoStart');
+    expect(tester.widget<SwitchListTile>(_loginSwitch).value, isTrue);
+  }, variant: _desktop);
+
+  testWidgets('a refused login entry is shown and logged', (tester) async {
+    _fakeAutoStart(
+      tester,
+      () => throw PlatformException(code: 'registry', message: 'error 5'),
+    );
+    final backend = FakeBackend();
+    await _pump(tester, backend);
+    await _tapLoginSwitch(tester);
+    expect(tester.widget<SwitchListTile>(_loginSwitch).value, isFalse);
+    expect(find.textContaining('Something went wrong'), findsOneWidget);
+    expect(backend.logged.single, contains('registry: error 5'));
+  }, variant: _desktop);
+
   testWidgets('a new user is led to pairing', (tester) async {
     final backend = FakeBackend();
     await _pump(tester, backend);
@@ -157,16 +210,7 @@ void main() {
 
     backend.failure = ApiError.invalidRelay;
     final relay = find.widgetWithText(TextField, 'Relay address');
-    await tester.scrollUntilVisible(
-      relay,
-      200,
-      scrollable: find
-          .descendant(
-            of: find.byType(ListView),
-            matching: find.byType(Scrollable),
-          )
-          .first,
-    );
+    await tester.scrollUntilVisible(relay, 200, scrollable: _settingsList);
     await tester.enterText(relay, 'ws://example.com');
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();

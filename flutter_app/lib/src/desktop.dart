@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:tray_manager/tray_manager.dart';
 import 'package:window_manager/window_manager.dart';
 
+import 'backend.dart';
 import 'l10n/app_localizations.dart';
 import 'model.dart';
 
@@ -29,8 +30,20 @@ abstract final class LaunchAtLogin {
     }
   }
 
-  static Future<void> set({required bool enabled}) =>
-      _channel.invokeMethod(enabled ? 'enableAutoStart' : 'disableAutoStart');
+  static Future<void> set(Backend backend, {required bool enabled}) async {
+    final method = enabled ? 'enableAutoStart' : 'disableAutoStart';
+    String reason;
+    try {
+      if (await _channel.invokeMethod<bool>(method) ?? false) return;
+      reason = 'refused by the system';
+    } on PlatformException catch (error) {
+      reason = '${error.code}: ${error.message}';
+    } on MissingPluginException {
+      reason = 'not supported';
+    }
+    backend.logError('$method failed: $reason');
+    throw ApiError.internal;
+  }
 }
 
 /// The window and the tray icon with its menu. Closing the window only hides

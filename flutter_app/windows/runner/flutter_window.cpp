@@ -3,16 +3,26 @@
 #include <optional>
 #include <string>
 
-#include <flutter/method_channel.h>
 #include <flutter/standard_method_codec.h>
-#include <flutter/encodable_value.h>
 #include "flutter/generated_plugin_registrant.h"
 #include "auto_start.h"
+#include "single_instance.h"
+
+namespace {
+
+constexpr char kAutoStartChannel[] = "toss.app/auto_start";
+
+}  // namespace
 
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
     : project_(project) {}
 
-FlutterWindow::~FlutterWindow() {}
+FlutterWindow::~FlutterWindow() {
+  // Quitting from the tray ends the message loop while the window still
+  // exists. Without this, the window would pass its last messages on to a
+  // controller that is already being deleted.
+  Destroy();
+}
 
 bool FlutterWindow::OnCreate() {
   if (!Win32Window::OnCreate()) {
@@ -32,43 +42,7 @@ bool FlutterWindow::OnCreate() {
   RegisterPlugins(flutter_controller_->engine());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
-  // Register method channel for auto-start
-  auto messenger = flutter_controller_->engine()->messenger();
-  const std::string channel_name = "toss.app/auto_start";
-  auto channel = std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
-      messenger, channel_name, &flutter::StandardMethodCodec::GetInstance());
-  
-  // Keep channel alive by storing in a static variable
-  static std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> channel_storage;
-  channel_storage = std::move(channel);
-
-  channel_storage->SetMethodCallHandler(
-      [](const flutter::MethodCall<flutter::EncodableValue>& call,
-         std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result) {
-        if (call.method_name() == "enableAutoStart") {
-          auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
-          if (args) {
-            auto app_path_it = args->find(flutter::EncodableValue("appPath"));
-            if (app_path_it != args->end()) {
-              auto app_path = std::get<std::string>(app_path_it->second);
-              bool success = EnableAutoStart(app_path.c_str());
-              result->Success(flutter::EncodableValue(success));
-            } else {
-              result->Error("INVALID_ARGUMENT", "appPath is required");
-            }
-          } else {
-            result->Error("INVALID_ARGUMENT", "Arguments must be a map");
-          }
-        } else if (call.method_name() == "disableAutoStart") {
-          bool success = DisableAutoStart();
-          result->Success(flutter::EncodableValue(success));
-        } else if (call.method_name() == "isAutoStartEnabled") {
-          bool enabled = IsAutoStartEnabled();
-          result->Success(flutter::EncodableValue(enabled));
-        } else {
-          result->NotImplemented();
-        }
-      });
+  RegisterAutoStartChannel();
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
     this->Show();
@@ -82,7 +56,40 @@ bool FlutterWindow::OnCreate() {
   return true;
 }
 
+void FlutterWindow::RegisterAutoStartChannel() {
+  auto_start_channel_ =
+      std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+          flutter_controller_->engine()->messenger(), kAutoStartChannel,
+          &flutter::StandardMethodCodec::GetInstance());
+  auto_start_channel_->SetMethodCallHandler(
+      [](const flutter::MethodCall<flutter::EncodableValue>& call,
+         std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>>
+             result) {
+        const std::string& method = call.method_name();
+        if (method == "isAutoStartEnabled") {
+          result->Success(flutter::EncodableValue(IsAutoStartEnabled()));
+        } else if (method == "enableAutoStart" ||
+                   method == "disableAutoStart") {
+          const LSTATUS status = SetAutoStart(method == "enableAutoStart");
+          if (status == ERROR_SUCCESS) {
+            result->Success(flutter::EncodableValue(true));
+          } else {
+            result->Error("registry", "Windows error " + std::to_string(status));
+          }
+        } else {
+          result->NotImplemented();
+        }
+      });
+}
+
+void FlutterWindow::ShowInForeground() {
+  const HWND window = GetHandle();
+  ::ShowWindow(window, ::IsIconic(window) ? SW_RESTORE : SW_SHOW);
+  ::SetForegroundWindow(window);
+}
+
 void FlutterWindow::OnDestroy() {
+  auto_start_channel_ = nullptr;
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }
@@ -94,6 +101,11 @@ LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
+  if (message == ShowInstanceMessage()) {
+    ShowInForeground();
+    return 0;
+  }
+
   // Give Flutter, including plugins, an opportunity to handle window messages.
   if (flutter_controller_) {
     std::optional<LRESULT> result =

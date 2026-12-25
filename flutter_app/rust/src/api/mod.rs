@@ -324,6 +324,13 @@ fn parse_id(id: &str) -> core::Result<core::DeviceId> {
 #[frb(init)]
 pub fn init_app() {}
 
+/// Writes an error of the app itself to the log. Must not contain anything the
+/// user copied.
+#[frb(sync)]
+pub fn log_error(message: String) {
+    tracing::error!("{message}");
+}
+
 /// Creates a key for [`StartOptions::master_key`].
 pub fn generate_master_key() -> Result<Vec<u8>> {
     Ok(core::MasterKey::generate()?.as_bytes().to_vec())

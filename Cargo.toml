@@ -45,6 +45,7 @@ hex = "0.4"
 arboard = { version = "3.7", features = ["wayland-data-control"] }
 image = { version = "0.25", default-features = false, features = ["png"] }
 keyring = "4.2"
+windows-sys = "0.101"
 
 # Utilities
 flutter_rust_bridge = "=2.13.0"
