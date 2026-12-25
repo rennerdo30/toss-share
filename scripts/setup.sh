@@ -134,7 +134,7 @@ fi
 
 if [ "$OS" = "linux" ]; then
     # Check for required Linux packages
-    LINUX_DEPS=("clang" "cmake" "ninja-build" "pkg-config" "libgtk-3-dev" "liblzma-dev")
+    LINUX_DEPS=("clang" "cmake" "ninja-build" "pkg-config" "libgtk-3-dev" "libx11-dev" "libxi-dev" "liblzma-dev")
 
     for dep in "${LINUX_DEPS[@]}"; do
         if command -v "$dep" &> /dev/null || dpkg -l | grep -q "^ii  $dep"; then

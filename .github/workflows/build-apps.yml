@@ -1,0 +1,113 @@
+name: Build Apps
+
+# Builds every platform. Called by the nightly and release workflows.
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: flutter_app
+
+jobs:
+  linux:
+    name: Linux
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev libx11-dev libxi-dev liblzma-dev libsecret-1-dev
+      - run: flutter build linux --release
+      - run: tar -czf ../toss-linux-x64.tar.gz -C build/linux/x64/release/bundle .
+      - uses: actions/upload-artifact@v7
+        with:
+          name: toss-linux
+          path: toss-linux-x64.tar.gz
+
+  macos:
+    name: macOS
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: rustup target add x86_64-apple-darwin aarch64-apple-darwin
+      - run: flutter build macos --release
+      # ditto keeps the symlinks and signatures inside the bundle intact.
+      - run: ditto -c -k --keepParent build/macos/Build/Products/Release/Toss.app ../toss-macos.zip
+      - uses: actions/upload-artifact@v7
+        with:
+          name: toss-macos
+          path: toss-macos.zip
+
+  windows:
+    name: Windows
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter build windows --release
+      - run: Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath ../toss-windows-x64.zip
+      - uses: actions/upload-artifact@v7
+        with:
+          name: toss-windows
+          path: toss-windows-x64.zip
+
+  android:
+    name: Android
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+      - run: flutter build apk --release
+      - run: cp build/app/outputs/flutter-apk/app-release.apk ../toss-android.apk
+      - uses: actions/upload-artifact@v7
+        with:
+          name: toss-android
+          path: toss-android.apk
+
+  ios:
+    name: iOS (unsigned)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: rustup target add aarch64-apple-ios
+      - run: flutter build ios --release --no-codesign
+      - run: |
+          mkdir Payload
+          cp -R build/ios/iphoneos/Runner.app Payload/
+          zip -qry ../toss-ios-unsigned.ipa Payload
+      - uses: actions/upload-artifact@v7
+        with:
+          name: toss-ios
+          path: toss-ios-unsigned.ipa

@@ -4,10 +4,11 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
   schedule:
-    # Run weekly on Monday at 00:00 UTC
     - cron: "0 0 * * 1"
+
+permissions:
+  contents: read
 
 jobs:
   cargo-audit:
@@ -15,17 +16,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-
-      - name: Install cargo-audit
-        run: cargo install cargo-audit
-
-      - name: Audit rust_core
-        working-directory: ./rust_core
-        run: cargo audit || echo "Audit completed with warnings"
-
-      - name: Audit relay_server
-        working-directory: ./relay_server
-        run: cargo audit || echo "Audit completed with warnings"
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo install cargo-audit --locked
+      - run: cargo audit
 
   dependency-review:
     name: Dependency Review
@@ -33,8 +26,6 @@ jobs:
     if: github.event_name == 'pull_request'
     steps:
       - uses: actions/checkout@v7
-
-      - name: Dependency Review
-        uses: actions/dependency-review-action@v5
+      - uses: actions/dependency-review-action@v5
         with:
-          fail-on-severity: critical
+          fail-on-severity: high
