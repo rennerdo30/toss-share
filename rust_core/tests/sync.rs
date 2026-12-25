@@ -13,7 +13,8 @@ use toss_core::{
     MemoryClipboard, PairingError, PairingFailure, RelayStatus, Route,
 };
 
-const WAIT: Duration = Duration::from_secs(15);
+/// Only reached when something is broken. Generous, because CI can be slow.
+const WAIT: Duration = Duration::from_secs(60);
 /// Long enough for an unwanted sync to show up.
 const SETTLE: Duration = Duration::from_millis(600);
 

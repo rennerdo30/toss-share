@@ -57,6 +57,10 @@ tracing-appender = "0.2"
 [workspace.lints.rust]
 unsafe_code = "deny"
 
+# Unoptimized cryptography is slow enough to distort the end-to-end tests.
+[profile.dev.package."*"]
+opt-level = 2
+
 [profile.release]
 lto = "thin"
 strip = "debuginfo"

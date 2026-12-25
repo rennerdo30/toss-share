@@ -253,6 +253,13 @@ mod tests {
     ) -> (Vec<Incoming>, Vec<Incoming>) {
         let (a, b) = channels().await;
         let (seen_a, seen_b) = (Mutex::new(Vec::new()), Mutex::new(Vec::new()));
+        // Every message is seen by its receiver, and items are also confirmed.
+        let items = |messages: &[Outgoing]| {
+            let is_item = |m: &&Outgoing| matches!(m, Outgoing::Item(_));
+            messages.iter().filter(is_item).count()
+        };
+        let expected_a = to_a.len() + items(&to_b);
+        let expected_b = to_b.len() + items(&to_a);
         let (tx_a, rx_a) = mpsc::channel(OUTBOX);
         let (tx_b, rx_b) = mpsc::channel(OUTBOX);
         for message in to_b {
@@ -267,7 +274,22 @@ mod tests {
                 run(b, rx_b, || max_item, |m| seen_b.lock().unwrap().push(m)),
             )
         };
-        let _ = timeout(Duration::from_secs(2), sessions).await;
+        let finished = async {
+            while seen_a.lock().unwrap().len() < expected_a
+                || seen_b.lock().unwrap().len() < expected_b
+            {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        };
+        let exchange = async {
+            tokio::select! {
+                _ = sessions => {}
+                () = finished => {}
+            }
+        };
+        timeout(Duration::from_secs(60), exchange)
+            .await
+            .expect("the exchange stalled");
         (seen_a.into_inner().unwrap(), seen_b.into_inner().unwrap())
     }
 
