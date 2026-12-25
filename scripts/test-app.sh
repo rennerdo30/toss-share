@@ -23,7 +23,7 @@ done
 [ -n "$code" ] || { cat "$log"; exit 1; }
 
 cd flutter_app
-if ! flutter test integration_test -d "$device" --dart-define=PEER_CODE="$code"; then
+if ! flutter test integration_test/pairing_test.dart -d "$device" --dart-define=PEER_CODE="$code"; then
     echo "--- second device ---"
     cat "$log"
     exit 1

@@ -11,8 +11,9 @@ You need Rust 1.89+ and Flutter 3.50+. `make setup` checks your machine.
 - **Windows:** Visual Studio with *Desktop development with C++*
 - **Linux:** `clang cmake ninja-build pkg-config libgtk-3-dev libx11-dev libxi-dev liblzma-dev`
 
-On macOS, work on an APFS volume. On exFAT drives macOS creates `._*` files that
-break Flutter's code generation and code signing.
+On macOS, start builds with `make` if the project is on an ExFAT drive. Such drives
+cannot hold app bundles, so `make` links `flutter_app/build` to
+`~/Library/Caches/toss-build`. After that, `flutter run` works directly too.
 
 ## Workflow
 
@@ -22,8 +23,13 @@ break Flutter's code generation and code signing.
    `fix(core): keep the session when a peer is renamed`.
 4. Update `SPECIFICATION.md` if the protocol or storage changes.
 
-After changing `flutter_app/rust/src/api`, run `make generate-ffi` and commit the
-result.
+Generated files are committed. Regenerate them after a change:
+
+| Changed | Run |
+|---------|-----|
+| `flutter_app/rust/src/api` | `make generate-ffi` |
+| `flutter_app/lib/src/l10n/app_en.arb` | `make generate-l10n` |
+| `branding/*.svg` | `make generate-icons` |
 
 ## Layout
 
