@@ -41,6 +41,9 @@ abstract interface class Backend {
   Future<void> copyItem(String id);
   Future<void> removeHistoryItem(String id);
   Future<void> clearHistory();
+
+  /// Writes to the log. Never pass anything the user copied.
+  void logError(String message);
 }
 
 class RustBackend implements Backend {
@@ -88,4 +91,6 @@ class RustBackend implements Backend {
   Future<void> removeHistoryItem(String id) => rust.removeHistoryItem(id: id);
   @override
   Future<void> clearHistory() => rust.clearHistory();
+  @override
+  void logError(String message) => rust.logError(message: message);
 }

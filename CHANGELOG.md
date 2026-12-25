@@ -19,6 +19,13 @@ Toss was rebuilt. The previous version could not connect two devices.
 - The relay stores nothing, needs no configuration and authenticates devices by key
 - New user interface
 
+### Fixed
+- Windows: quitting from the tray no longer crashes
+- Windows: a second start shows the running app instead of running twice
+- Windows: "Open at login" works
+- Windows: the download includes the Visual C++ runtime
+- Crashes and other failures of the app appear in the log folder
+
 ### Removed
 - Teams, the relay's admin dashboard and database, STUN/TURN and the browser
   extension

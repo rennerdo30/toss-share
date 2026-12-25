@@ -63,6 +63,7 @@ jobs:
           channel: stable
           cache: true
       - run: flutter build windows --release
+      - run: ../scripts/test-windows-package.ps1 build/windows/x64/runner/Release
       - run: Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath ../toss-windows-x64.zip
       - uses: actions/upload-artifact@v7
         with:

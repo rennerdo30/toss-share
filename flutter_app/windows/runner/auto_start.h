@@ -1,21 +1,13 @@
 #ifndef RUNNER_AUTO_START_H_
 #define RUNNER_AUTO_START_H_
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+#include <windows.h>
 
-// Enable auto-start by adding registry entry
-bool EnableAutoStart(const char* appPath);
+// Starts this executable when the user signs in, or stops doing so.
+LSTATUS SetAutoStart(bool enabled);
 
-// Disable auto-start by removing registry entry
-bool DisableAutoStart();
-
-// Check if auto-start is enabled
+// Whether Windows starts this very executable. An entry left behind by a copy
+// in another folder does not count.
 bool IsAutoStartEnabled();
-
-#ifdef __cplusplus
-}
-#endif
 
 #endif  // RUNNER_AUTO_START_H_

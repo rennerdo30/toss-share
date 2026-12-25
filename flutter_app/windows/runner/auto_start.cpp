@@ -1,74 +1,56 @@
-#include <windows.h>
+#include "auto_start.h"
+
 #include <string>
 
-// Enable auto-start by adding registry entry
-extern "C" __declspec(dllexport) bool EnableAutoStart(const char* appPath) {
-    HKEY hKey;
-    LONG result = RegOpenKeyExA(
-        HKEY_CURRENT_USER,
-        "Software\\Microsoft\\Windows\\CurrentVersion\\Run",
-        0,
-        KEY_SET_VALUE,
-        &hKey
-    );
+namespace {
 
-    if (result != ERROR_SUCCESS) {
-        return false;
-    }
+constexpr wchar_t kRunKey[] =
+    L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
+constexpr wchar_t kValueName[] = L"Toss";
+// The longest path Windows supports, including the terminator.
+constexpr DWORD kMaxPathLength = 32768;
 
-    std::string value = std::string("\"") + appPath + std::string("\"");
-    result = RegSetValueExA(
-        hKey,
-        "Toss",
-        0,
-        REG_SZ,
-        (const BYTE*)value.c_str(),
-        static_cast<DWORD>(value.length() + 1)
-    );
-
-    RegCloseKey(hKey);
-    return result == ERROR_SUCCESS;
+// The quoted path of this executable, or an empty string if it is unknown.
+std::wstring StartCommand() {
+  std::wstring path(kMaxPathLength, L'\0');
+  const DWORD length =
+      ::GetModuleFileNameW(nullptr, path.data(), kMaxPathLength);
+  if (length == 0 || length >= kMaxPathLength) {
+    return std::wstring();
+  }
+  path.resize(length);
+  return L"\"" + path + L"\"";
 }
 
-// Disable auto-start by removing registry entry
-extern "C" __declspec(dllexport) bool DisableAutoStart() {
-    HKEY hKey;
-    LONG result = RegOpenKeyExA(
-        HKEY_CURRENT_USER,
-        "Software\\Microsoft\\Windows\\CurrentVersion\\Run",
-        0,
-        KEY_SET_VALUE,
-        &hKey
-    );
+}  // namespace
 
-    if (result != ERROR_SUCCESS) {
-        return false;
-    }
-
-    result = RegDeleteValueA(hKey, "Toss");
-    RegCloseKey(hKey);
-    return result == ERROR_SUCCESS || result == ERROR_FILE_NOT_FOUND;
+LSTATUS SetAutoStart(bool enabled) {
+  if (!enabled) {
+    const LSTATUS status =
+        ::RegDeleteKeyValueW(HKEY_CURRENT_USER, kRunKey, kValueName);
+    return status == ERROR_FILE_NOT_FOUND ? ERROR_SUCCESS : status;
+  }
+  const std::wstring command = StartCommand();
+  if (command.empty()) {
+    return ERROR_BAD_PATHNAME;
+  }
+  const DWORD bytes =
+      static_cast<DWORD>((command.size() + 1) * sizeof(wchar_t));
+  return ::RegSetKeyValueW(HKEY_CURRENT_USER, kRunKey, kValueName, REG_SZ,
+                           command.c_str(), bytes);
 }
 
-// Check if auto-start is enabled
-extern "C" __declspec(dllexport) bool IsAutoStartEnabled() {
-    HKEY hKey;
-    LONG result = RegOpenKeyExA(
-        HKEY_CURRENT_USER,
-        "Software\\Microsoft\\Windows\\CurrentVersion\\Run",
-        0,
-        KEY_QUERY_VALUE,
-        &hKey
-    );
-
-    if (result != ERROR_SUCCESS) {
-        return false;
-    }
-
-    DWORD type;
-    DWORD size = 0;
-    result = RegQueryValueExA(hKey, "Toss", NULL, &type, NULL, &size);
-    RegCloseKey(hKey);
-
-    return result == ERROR_SUCCESS && type == REG_SZ;
+bool IsAutoStartEnabled() {
+  const std::wstring command = StartCommand();
+  if (command.empty()) {
+    return false;
+  }
+  std::wstring saved(kMaxPathLength, L'\0');
+  DWORD bytes = static_cast<DWORD>(saved.size() * sizeof(wchar_t));
+  const LSTATUS status =
+      ::RegGetValueW(HKEY_CURRENT_USER, kRunKey, kValueName, RRF_RT_REG_SZ,
+                     nullptr, saved.data(), &bytes);
+  return status == ERROR_SUCCESS &&
+         ::CompareStringOrdinal(saved.c_str(), -1, command.c_str(), -1,
+                                TRUE) == CSTR_EQUAL;
 }
