@@ -197,4 +197,69 @@ mod tests {
     fn invalid_images_are_errors() {
         assert!(decode_png(b"not a png").is_err());
     }
+
+    /// Uses the clipboard of the logged-in user, so it only runs on request.
+    /// It refuses to replace anything but plain text, which it puts back.
+    #[test]
+    #[ignore = "changes the system clipboard"]
+    fn system_clipboard_round_trips() {
+        const LIMIT: usize = 100 * 1024 * 1024;
+        let dir = tempfile::tempdir().unwrap();
+        let mut clipboard = SystemClipboard::new().unwrap();
+        let previous = match clipboard.read(LIMIT).unwrap() {
+            Reading::Empty => None,
+            Reading::Content(Content::Text(text)) => Some(Content::Text(text)),
+            _ => panic!("the clipboard holds something that cannot be put back"),
+        };
+
+        let image = ImageData {
+            width: 2,
+            height: 2,
+            bytes: [200, 100, 50, 255].repeat(4).into(),
+        };
+        let items = [
+            Content::Text("toss test ünï 🎉".into()),
+            Content::Html {
+                html: "<b>toss</b>".into(),
+                text: "toss".into(),
+            },
+            Content::Image(encode_png(&image).unwrap()),
+            Content::Files(vec![crate::content::FileItem {
+                name: "toss test.txt".into(),
+                data: b"hello".to_vec(),
+            }]),
+        ];
+        let mut results = Vec::new();
+        for item in &items {
+            let before = clipboard.revision();
+            clipboard.write(item, dir.path()).unwrap();
+            let changed = before.is_none() || clipboard.revision() != before;
+            let read = match clipboard.read(LIMIT) {
+                Ok(Reading::Content(content)) => Some(content),
+                _ => None,
+            };
+            results.push((changed, read));
+        }
+        match previous {
+            Some(text) => clipboard.write(&text, dir.path()).unwrap(),
+            None => clipboard.0.clear().unwrap(),
+        }
+
+        for (item, (changed, read)) in items.iter().zip(results) {
+            let kind = item.kind();
+            assert!(changed, "{kind:?} did not change the revision");
+            let read = read.unwrap_or_else(|| panic!("{kind:?} was not readable"));
+            match (item, &read) {
+                // Systems wrap HTML in a document and re-encode images.
+                (Content::Html { text, .. }, Content::Html { html, text: got }) => {
+                    assert!(html.contains("toss") && got == text);
+                }
+                (Content::Image(_), Content::Image(png)) => {
+                    let decoded = decode_png(png).unwrap();
+                    assert_eq!((decoded.width, decoded.height), (2, 2));
+                }
+                _ => assert!(*item == read, "{kind:?} changed"),
+            }
+        }
+    }
 }

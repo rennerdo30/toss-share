@@ -38,7 +38,13 @@ result.
 | `flutter_app/lib/src/l10n/app_en.arb` | All texts |
 
 To test two devices on one machine, use the tests in `rust_core/tests/sync.rs`.
-The mDNS test needs a real network: `cargo test --test sync -- --ignored`.
+Two tests need the real system and run only on request. The clipboard one puts
+plain text back afterwards:
+
+```bash
+cargo test --test sync -- --ignored              # mDNS on the real network
+cargo test --lib system_clipboard -- --ignored   # the system clipboard
+```
 
 To review the UI without a device:
 
