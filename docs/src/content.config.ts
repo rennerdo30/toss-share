@@ -1,9 +1,12 @@
-import { defineCollection } from "astro:content";
-import { docsLoader } from "@astrojs/starlight/loaders";
 import { docsSchema } from "@astrojs/starlight/schema";
+import { glob } from "astro/loaders";
+import { defineCollection } from "astro:content";
 
 export const collections = {
-  // Starlight 0.41 / Astro 7 removed implicit content-directory collections,
-  // so the loader has to be declared explicitly.
-  docs: defineCollection({ loader: docsLoader(), schema: docsSchema() }),
+  docs: defineCollection({
+    // Like Starlight's docsLoader, but it also skips names that start with a
+    // dot. macOS adds such files next to every page on ExFAT drives.
+    loader: glob({ base: "./src/content/docs", pattern: "**/[^_.]*.{md,mdx}" }),
+    schema: docsSchema(),
+  }),
 };
